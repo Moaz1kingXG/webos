@@ -1,0 +1,12 @@
+{
+  apps = {
+    {
+      name = "hello",
+      pb = "dg4YbNch",
+      id = "hello",
+      author = "WebOS test",
+      ver = 1,
+      desc = "test",
+    },
+  },
+}
