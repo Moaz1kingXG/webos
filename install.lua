@@ -1,6 +1,6 @@
 -- WebOS Setup (Windows 11 style) for CC:Tweaked 1.12.2  -  run it with:  install
-local WEBOS_VERSION="4.2.1"  -- bump this + version.txt on GitHub for every release
-local STORE_REPO={user="Moaz1kingXG",repo="webos",branch="main",site="https://moaz1kingxg.github.io/webos"}  -- site: e.g. https://USER.github.io/webos  -- your GitHub repo (updates + store)
+local WEBOS_VERSION="4.2.2"  -- bump this + version.txt on GitHub for every release
+local STORE_REPO={user="Moaz1kingXG",repo="webos",branch="main",site="https://moaz1kingxg.github.io/webos",webhook=""}  -- site: e.g. https://USER.github.io/webos  -- your GitHub repo (updates + store)
 local W,H=term.getSize()
 local isColor=term.isColor()
 local ESC,F3,F8=1,keys.f3 or 61,keys.f8 or 66
@@ -12719,7 +12719,7 @@ local function fetch(url,method,headers,body,timeout)
     local e,a,b,c=os.pullEvent()
     if e=="http_success" and a==url then
       os.cancelTimer(timer)
-      local data=b.readAll() local code=b.getResponseCode and b.getResponseCode() or 200 b.close()
+      local data=b.readAll() or "" local code=b.getResponseCode and b.getResponseCode() or 200 b.close()
       return data,code
     elseif e=="http_failure" and a==url then
       os.cancelTimer(timer)
@@ -12962,6 +12962,107 @@ local function addApp()
   end
 end
 
+-- submissions (everyone) + review (owner) ----------------------------------
+local submitted,review=nil,nil
+local function nopipe(s2) return (tostring(s2):gsub("|","/")) end
+local function chunks(str,n)
+  local t={}
+  for i=1,#str,n do t[#t+1]=str:sub(i,i+n-1) end
+  return t
+end
+local function askMeta(base)
+  local id=cleanId(ask("App id (letters/numbers):",base))
+  if id=="" then return nil end
+  if fs.exists("/apps/"..id..".lua") and not reg[id] then
+    setMsg("'"..id.."' is a built-in app name, pick another",colors.red) return nil
+  end
+  local name=ask("Display name:",(reg[id] and reg[id].name) or id)
+  if name=="" then name=id end
+  local desc=ask("Short description:",(reg[id] and reg[id].desc) or "")
+  local author=ask("Author:",cfg.author or os.getComputerLabel() or "me")
+  if author=="" then author="me" end
+  cfg.author=author saveCfg()
+  return id,name,desc,author
+end
+
+local function submitApp()
+  local path=pickFile()
+  if not path then setMsg("Cancelled",colors.gray) return end
+  local code=rd(path)
+  if not code or #code==0 then setMsg("Cannot read that file",colors.red) return end
+  local fn,err=load(code,"="..fs.getName(path))
+  if not fn then setMsg("Lua error: "..tostring(err):sub(1,60),colors.red) return end
+  local id,name,desc,author=askMeta(cleanId(fs.getName(path)))
+  if not id then if msg=="" then setMsg("Cancelled",colors.gray) end return end
+  setMsg("Uploading to Pastebin...",colors.gray) draw()
+  local pb,perr=pbUpload(name,code)
+  if not pb then setMsg("Upload failed: "..tostring(perr),colors.red) return end
+  local line=table.concat({"WOSAPP",id,nopipe(name),nopipe(author),pb,nopipe(desc)},"|")
+  local sent=false
+  if type(cfg.webhook)=="string" and cfg.webhook:match("^https://") then
+    setMsg("Sending to the store owner...",colors.gray) draw()
+    local r=fetch(cfg.webhook,"POST",{["Content-Type"]="application/json"},
+      '{"content":"'..jesc("New WebOS app submission: "..line)..'"}',25)
+    sent=(r~=nil)
+  end
+  submitted={line=line,sent=sent}
+  tab="submitted"
+  setMsg(sent and "Submitted!" or "Uploaded. Send the code to the store owner",sent and colors.green or colors.blue)
+end
+
+local FLAGS={{"fs.delete","deletes files"},{"fs.move","moves files"},{"os.reboot","reboots"},{"os.shutdown","shuts down"},
+  {"http.","uses internet"},{"shell.run","runs programs"},{"loadstring","dynamic code"},{"load(","dynamic code"},
+  {"dofile","dynamic code"},{"peripheral.","uses peripherals"},{"rednet.","uses network"},{"startup","startup files"},{"settings.","changes settings"}}
+
+local function reviewStart()
+  local s2=ask("Submission code or Pastebin code:","")
+  if not s2 then return end
+  s2=s2:match("^[%s`]*(.-)[%s`]*$") or ""
+  if s2=="" then return end
+  local id,name,author,pb,desc
+  local p=s2:match("^WOSAPP|(.*)$")
+  if p then
+    local f={}
+    for part in (p.."|"):gmatch("([^|]*)|") do f[#f+1]=part end
+    id,name,author,pb,desc=cleanId(f[1]),f[2],f[3],f[4],f[5] or ""
+  else
+    pb=s2:match("(%w+)$")
+  end
+  if not pb or pb=="" or not id and p then setMsg("That code is not valid",colors.red) return end
+  setMsg("Downloading...",colors.gray) draw()
+  local code,err=fetch("https://pastebin.com/raw/"..pb,"GET")
+  if not code then setMsg("Download failed: "..tostring(err),colors.red) return end
+  local fn,cerr2=load(code,"=review")
+  if not fn then setMsg("Not valid Lua: "..tostring(cerr2):sub(1,40),colors.red) return end
+  if not p then
+    id,name,desc,author=askMeta("")
+    if not id then if msg=="" then setMsg("Cancelled",colors.gray) end return end
+  elseif fs.exists("/apps/"..id..".lua") and not reg[id] then
+    setMsg("'"..id.."' is a built-in app name",colors.red) return
+  end
+  local flags,seen={},{}
+  for _,fl in ipairs(FLAGS) do
+    if code:find(fl[1],1,true) and not seen[fl[2]] then seen[fl[2]]=true flags[#flags+1]=fl[2] end
+  end
+  local lines={}
+  for l in (code.."\n"):gmatch("([^\n]*)\n") do lines[#lines+1]=(l:gsub("\r",""):gsub("\t","  ")) end
+  review={e={id=id,name=name,desc=desc,author=author,pb=pb},code=code,flags=flags,lines=lines}
+  scroll=0 tab="review" setMsg("",colors.gray)
+end
+
+local function approve()
+  setMsg("Publishing...",colors.gray) draw()
+  local ver,err=publish(review.e)
+  if ver then
+    local n=review.e.name
+    review=nil tab="store"
+    refresh()
+    setMsg("Published "..n.." (v"..ver..")",colors.green)
+  else
+    setMsg(tostring(err),colors.red)
+  end
+end
+
 -- system update ---------------------------------------------------------------
 local function checkUpdate()
   if not repoOk() then setMsg("Set the GitHub repo in the Settings tab",colors.red) return end
@@ -13047,7 +13148,12 @@ draw=function()
 
   if tab=="store" then
     local bx=btn(2,3,"Refresh",function() refresh() end)
-    btn(bx,3,"+ Add new app",function() addApp() end,colors.blue,colors.white)
+    if type(cfg.token)=="string" and cfg.token~="" then
+      bx=btn(bx,3,"+ Add new app",function() addApp() end,colors.blue,colors.white)
+      btn(bx,3,"Review",function() reviewStart() end,colors.orange,colors.black)
+    else
+      btn(bx,3,"Submit app",function() submitApp() end,colors.blue,colors.white)
+    end
     if not catalog and not cerr then T(2,5,"Press Refresh to load the store",colors.gray) end
     if catalog then
       if #catalog==0 then T(2,5,"The store is empty. Add the first app!",colors.gray) end
@@ -13098,6 +13204,44 @@ draw=function()
       btn(bx,H-2,"Remove",function() remove(id) setMsg("Removed "..tostring(e.name),colors.gray) tab=prev sel=nil end,colors.red,colors.white)
     end
 
+  elseif tab=="submitted" and submitted then
+    T(2,4,"Your app was uploaded.",colors.green)
+    local y=6
+    if submitted.sent then
+      T(2,y,"The store owner got it and will review it.",colors.gray)
+    else
+      T(2,y,"Send this code to the store owner:",colors.gray) y=y+2
+      for _,l in ipairs(chunks(submitted.line,W-2)) do if y<H-3 then T(2,y,l) y=y+1 end end
+    end
+    btn(2,H-2,"Done",function() tab="store" submitted=nil end,colors.blue,colors.white)
+
+  elseif tab=="review" and review then
+    local e=review.e
+    btn(2,3,"Reject",function() review=nil tab="store" setMsg("Rejected",colors.gray) end,colors.red,colors.white)
+    T(2,5,clip(e.name,W-2),colors.blue)
+    T(2,6,"id: "..e.id.."  by "..tostring(e.author),colors.gray)
+    T(2,7,#review.code.." bytes, "..#review.lines.." lines  pb: "..e.pb,colors.gray)
+    local y=9
+    for _,l in ipairs(wrap(e.desc~="" and e.desc or "No description.",W-2)) do if y<H-6 then T(2,y,l) y=y+1 end end
+    y=y+1
+    if #review.flags>0 then
+      for _,l in ipairs(wrap("Uses: "..table.concat(review.flags,", "),W-2)) do if y<H-3 then T(2,y,l,colors.orange) y=y+1 end end
+    else
+      T(2,y,"No risky calls found (not a guarantee)",colors.green)
+    end
+    local bx=btn(2,H-2,"View code",function() scroll=0 tab="code" end)
+    btn(bx,H-2,"Approve & publish",function() approve() end,colors.green,colors.white)
+
+  elseif tab=="code" and review then
+    btn(2,3,"< Back",function() scroll=0 tab="review" end)
+    local rows=H-5
+    local maxsc=math.max(0,#review.lines-rows)
+    if scroll>maxsc then scroll=maxsc end
+    for i=1,rows do
+      local l=review.lines[scroll+i]
+      if l then T(1,4+i,string.format("%3d ",scroll+i),colors.gray) T(5,4+i,l) end
+    end
+
   elseif tab=="system" then
     T(2,4,"WebOS version: "..localVer())
     T(2,5,"Latest on GitHub: "..(sys.remote or "(not checked)"),colors.gray)
@@ -13124,7 +13268,10 @@ draw=function()
       cfg.token=(v~="") and v or nil saveCfg()
     end,"Set")
     row(11,"Site URL (GitHub Pages)",cfg.site or "",function() local v=ask("Site URL (empty = use raw GitHub):",cfg.site or "") cfg.site=(v~="") and v or nil saveCfg() end,"Edit")
-    for i,l in ipairs(wrap("Token: fine-grained, this repo only, Contents read/write.",W-2)) do T(2,13+i,l,colors.gray) end
+    row(13,"Discord webhook (app submissions)",(type(cfg.webhook)=="string" and cfg.webhook~="") and "(set)" or "(none)",function()
+      local v=ask("Webhook URL (empty = clear):","","*") cfg.webhook=(v~="") and v or nil saveCfg()
+    end,"Set")
+    for i,l in ipairs(wrap("Token: fine-grained, this repo only, Contents read/write.",W-2)) do T(2,15+i,l,colors.gray) end
   end
 
   if msg~="" then T(1,H,(" "..msg..string.rep(" ",W)):sub(1,W),msgc,colors.white) end
