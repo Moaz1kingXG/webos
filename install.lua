@@ -1,5 +1,5 @@
 -- WebOS Setup (Windows 11 style) for CC:Tweaked 1.12.2  -  run it with:  install
-local WEBOS_VERSION="4.2.2"  -- bump this + version.txt on GitHub for every release
+local WEBOS_VERSION="4.3.1"  -- bump this + version.txt on GitHub for every release
 local STORE_REPO={user="Moaz1kingXG",repo="webos",branch="main",site="https://moaz1kingxg.github.io/webos",webhook=""}  -- site: e.g. https://USER.github.io/webos  -- your GitHub repo (updates + store)
 local W,H=term.getSize()
 local isColor=term.isColor()
@@ -12631,11 +12631,12 @@ end
 end
 ]=====]
 DATA["apps/store.lua"]=[=====[
--- WebOS App Store + System Updater
+-- WebOS Store (Microsoft Store style) + System Updater
 local W,H=term.getSize()
 local args={...}
-local CFGF,REGF,VERF="/.webos_store_cfg","/.webos_store_apps","/.webos_version"
+local CFGF,REGF,VERF,DONEF="/.webos_store_cfg","/.webos_store_apps","/.webos_version","/.webos_store_done"
 local PBKEY="0ec2eb25b6166c0c27a394ae118ad829"
+local PENDF="/.webos_store_pending"
 local DBFILE,VERFILE,INSTFILE="store.db","version.txt","install.lua"
 
 local function rd(p)
@@ -12652,8 +12653,14 @@ local function wrt(p,t) return wr(p,textutils.serialize(t)) end
 
 local cfg=rdt(CFGF)
 local reg=rdt(REGF)
+local done=rdt(DONEF)
+local pend=rdt(PENDF)
+local remoteTopic=nil
+local function topicOf() return (type(cfg.topic)=="string" and cfg.topic~="" and cfg.topic) or remoteTopic end
 local function saveCfg() wrt(CFGF,cfg) end
 local function saveReg() wrt(REGF,reg) end
+local function saveDone() wrt(DONEF,done) end
+local function tokenSet() return type(cfg.token)=="string" and cfg.token~="" end
 local function siteOk() return type(cfg.site)=="string" and cfg.site:match("^https?://") ~= nil end
 local function ghOk()
   return type(cfg.user)=="string" and cfg.user~="" and cfg.user~="YOUR_GITHUB_USER"
@@ -12697,6 +12704,7 @@ local function b64dec(s)
 end
 local function urlenc(s) return (tostring(s):gsub("[^%w%-%._~]",function(c) return string.format("%%%02X",c:byte()) end)) end
 local function jesc(s) return (tostring(s):gsub('[\\"]','\\%0'):gsub("%c"," ")) end
+local function nopipe(s) return (tostring(s):gsub("|","/")) end
 local function vparts(v) local t={} for n in tostring(v):gmatch("%d+") do t[#t+1]=tonumber(n) end return t end
 local function newer(a,b)
   local x,y=vparts(a),vparts(b)
@@ -12707,6 +12715,8 @@ local function newer(a,b)
   return false
 end
 local function cleanId(s) return ((tostring(s or ""):lower():gsub("%.lua$",""):gsub("[^%w_]","_"))) end
+local function normCat(s) s=tostring(s or ""):lower() if s:sub(1,1)=="g" then return "game" end return "app" end
+local function catLabel(e) return (e.cat=="game") and "Game" or "App" end
 
 -- ---------------------------------------------------------------- http
 local function fetch(url,method,headers,body,timeout)
@@ -12754,7 +12764,7 @@ end
 -- add / update an entry in store.db on GitHub; returns version or nil,err
 local function publish(e)
   if not ghOk() then return nil,"Set GitHub user + repo in Settings" end
-  if type(cfg.token)~="string" or cfg.token=="" then return nil,"No GitHub token (Settings tab)" end
+  if not tokenSet() then return nil,"No GitHub token (Settings tab)" end
   local br=cfg.branch or "main"
   local body,err,code,eb=fetch(apiUrl().."?ref="..urlenc(br),"GET",ghHeaders())
   local db,sha={apps={}},nil
@@ -12771,7 +12781,8 @@ local function publish(e)
   local ver=1
   local found
   for i,a in ipairs(db.apps) do if a.id==e.id then found=i ver=(tonumber(a.ver) or 1)+1 end end
-  local entry={id=e.id,name=e.name,desc=e.desc,author=e.author,pb=e.pb,ver=ver}
+  if type(cfg.topic)=="string" and cfg.topic~="" then db.topic=cfg.topic end
+  local entry={id=e.id,name=e.name,desc=e.desc,author=e.author,pb=e.pb,cat=normCat(e.cat),ver=ver}
   if found then db.apps[found]=entry else db.apps[#db.apps+1]=entry end
   local json='{"message":"'..jesc((found and "Update " or "Add ")..e.name)..'","content":"'..b64enc(textutils.serialize(db))..'"'
     ..(sha and (',"sha":"'..sha..'"') or "")..',"branch":"'..jesc(br)..'"}'
@@ -12781,25 +12792,92 @@ local function publish(e)
 end
 
 local function loadCatalog()
-  if not repoOk() then return nil,"Set the GitHub repo in the Settings tab" end
+  if not repoOk() then return nil,"Set the GitHub repo in Settings" end
   local body,err,code=fetch(raw(DBFILE),"GET")
   if not body then
-    return nil,(code==404) and "No store.db in the repo yet" or ("Cannot reach GitHub: "..tostring(err))
+    return nil,(code==404) and "No store.db yet - publish the first app" or ("Cannot reach GitHub: "..tostring(err))
   end
   local t=textutils.unserialize(body)
   if type(t)~="table" or type(t.apps)~="table" then return nil,"store.db is not valid" end
+  remoteTopic=(type(t.topic)=="string" and t.topic~="") and t.topic or nil
   return t.apps
 end
 
--- ---------------------------------------------------------------- UI core
-local tab,prev="store","store"
+-- latest WebOS release: version, download url, source label
+local function latestRelease()
+  if ghOk() then
+    local h={["User-Agent"]="WebOS-Store",Accept="application/vnd.github+json"}
+    if tokenSet() then h.Authorization="Bearer "..cfg.token end
+    local body,err,code,eb=fetch("https://api.github.com/repos/"..cfg.user.."/"..cfg.repo.."/releases/latest","GET",h)
+    if body then
+      local tag=body:match('"tag_name"%s*:%s*"([^"]+)"')
+      local ver=tag and tag:match("%d[%d%.]*")
+      if ver then
+        local url=body:match('"browser_download_url"%s*:%s*"([^"]*install%.lua)"')
+        return ver,url or ("https://github.com/"..cfg.user.."/"..cfg.repo.."/releases/latest/download/install.lua"),"Release "..tag
+      end
+      return nil,"The release has no version tag"
+    elseif code~=404 then
+      return nil,ghError(err,eb)
+    end
+  end
+  if siteOk() then
+    local body,err,code=fetch(raw(VERFILE),"GET")
+    if body then
+      local v=body:match("%d[%d%.]*")
+      if v then return v,raw(INSTFILE),"Site" end
+      return nil,"version.txt is invalid"
+    end
+    return nil,(code==404) and "No release and no version.txt found" or ("Cannot reach GitHub: "..tostring(err))
+  end
+  return nil,"No release found. Publish a Release with install.lua attached."
+end
+
+-- inbox: find submissions automatically (ntfy.sh topic and/or Discord) ----
+local function parseSubs(body)
+  for line in body:gmatch('WOSAPP|[^"\\]+') do
+    local f={}
+    for part in (line:sub(8).."|"):gmatch("([^|]*)|") do f[#f+1]=part end
+    local pb,id=f[4],cleanId(f[1])
+    if pb and pb~="" and id~="" and not done[pb] then
+      pend[pb]={id=id,name=f[2],author=f[3],pb=pb,cat=normCat(f[5]),desc=f[6] or ""}
+    end
+  end
+end
+local function inboxFetch()
+  local errs
+  local tp=topicOf()
+  local dc=(type(cfg.dbot)=="string" and cfg.dbot~="" and type(cfg.dchan)=="string" and cfg.dchan~="")
+  if tp then
+    local b,err=fetch("https://ntfy.sh/"..urlenc(tp).."/json?poll=1&since=all","GET",{["User-Agent"]="WebOS-Store"},nil,25)
+    if b then parseSubs(b) else errs="ntfy: "..tostring(err) end
+  end
+  if dc then
+    local b,err,code=fetch("https://discord.com/api/v10/channels/"..urlenc(cfg.dchan).."/messages?limit=100","GET",
+      {Authorization="Bot "..cfg.dbot,["User-Agent"]="DiscordBot (WebOS, 1.0)"},nil,25)
+    if b then parseSubs(b) else errs=(errs and (errs.."; ") or "").."Discord: "..tostring(code or err) end
+  end
+  wrt(PENDF,pend)
+  local list={}
+  for pb,e in pairs(pend) do if not done[pb] then list[#list+1]=e end end
+  table.sort(list,function(x,y) return tostring(x.name):lower()<tostring(y.name):lower() end)
+  if #list==0 and not tp and not dc then return nil,"No inbox set (Settings) - use Enter code" end
+  return list,errs
+end
+
+-- ---------------------------------------------------------------- state
+local tab,prev="home","home"
 local catalog,cerr=nil,nil
 local msg,msgc="",colors.gray
 local scroll=0
 local sel=nil
+local query=""
 local hits={}
-local sys={remote=nil,done=false}
+local sys={remote=nil,url=nil,src=nil,done=false}
+local submitted,review,inbox=nil,nil,{items={}}
+local draw
 
+local function setMsg(s,c) msg=s or "" msgc=c or colors.gray end
 local function clip(s,n) s=tostring(s) if #s>n then return s:sub(1,math.max(0,n-1)).."~" end return s end
 local function T(x,y,s,fg,bg)
   if y<1 or y>H or x>W then return end
@@ -12812,7 +12890,6 @@ local function btn(x,y,label,fn,bg,fg)
   hit(x,y,#label+2,fn)
   return x+#label+3
 end
-local function setMsg(s,c) msg=s or "" msgc=c or colors.gray end
 local function wrap(s,n)
   local lines,cur={},""
   for word in tostring(s):gmatch("%S+") do
@@ -12820,6 +12897,11 @@ local function wrap(s,n)
   end
   if #cur>0 then lines[#lines+1]=cur end
   return lines
+end
+local function chunks(str,n)
+  local t={}
+  for i=1,#str,n do t[#t+1]=str:sub(i,i+n-1) end
+  return t
 end
 local function ask(prompt,default,mask)
   term.setBackgroundColor(colors.white) term.setTextColor(colors.black)
@@ -12830,33 +12912,51 @@ local function ask(prompt,default,mask)
   return r
 end
 
+local ICOL={colors.blue,colors.green,colors.purple,colors.red,colors.cyan,colors.magenta,colors.brown,colors.orange}
+local function icolor(e)
+  local id=tostring(e.id or e.name or "x") local n=0
+  for i=1,#id do n=n+id:byte(i) end
+  return ICOL[n%#ICOL+1]
+end
+local function icon(x,y,e)
+  local l=(tostring(e.name or e.id or "?"):sub(1,1)):upper()
+  term.setBackgroundColor(icolor(e)) term.setTextColor(colors.white)
+  term.setCursorPos(x,y) term.write(" "..l.." ")
+  term.setCursorPos(x,y+1) term.write("   ")
+end
+
+local function rid(e) return cleanId(e.id) end
 local function regSorted()
   local l={}
-  for id,r in pairs(reg) do l[#l+1]={id=id,name=r.name or id,ver=r.ver,author=r.author,pb=r.pb,desc=r.desc} end
+  for id,r in pairs(reg) do l[#l+1]={id=id,name=r.name or id,ver=r.ver,author=r.author,pb=r.pb,desc=r.desc,cat=r.cat} end
   table.sort(l,function(a,b) return a.name:lower()<b.name:lower() end)
   return l
 end
 local function catEntry(id)
-  if catalog then for _,a in ipairs(catalog) do if a.id==id then return a end end end
+  if catalog then for _,a in ipairs(catalog) do if rid(a)==id then return a end end end
 end
 local function hasUpdate(e)
-  local r=reg[e.id]
+  local r=reg[rid(e)]
   return r and (tonumber(r.ver) or 1)<(tonumber(e.ver) or 1)
+end
+local function inCatalogPb(pb)
+  if catalog then for _,a in ipairs(catalog) do if a.pb==pb then return true end end end
+  return false
 end
 
 -- ---------------------------------------------------------------- app actions
 local function install(e)
-  local id=cleanId(e.id)
+  local id=rid(e)
   if id=="" or not e.pb then return false,"Bad catalog entry" end
   if fs.exists("/apps/"..id..".lua") and not reg[id] then return false,"Name clashes with a built-in app" end
-  setMsg("Downloading "..e.name.."...",colors.gray) sel=sel or e
+  setMsg("Downloading "..tostring(e.name).."...",colors.gray) draw()
   local body,err=fetch("https://pastebin.com/raw/"..e.pb,"GET")
   if not body then return false,"Download failed: "..tostring(err) end
   local fn,cerr2=load(body,"="..id)
   if not fn then return false,"Not a valid Lua program: "..tostring(cerr2):sub(1,40) end
   if not fs.exists("/apps") then fs.makeDir("/apps") end
   if not wr("/apps/"..id..".lua",body) then return false,"Cannot write /apps/"..id..".lua" end
-  reg[id]={name=e.name,ver=tonumber(e.ver) or 1,author=e.author,pb=e.pb,desc=e.desc}
+  reg[id]={name=e.name,ver=tonumber(e.ver) or 1,author=e.author,pb=e.pb,desc=e.desc,cat=normCat(e.cat)}
   saveReg() rescan()
   return true
 end
@@ -12869,8 +12969,13 @@ local function openApp(id)
   if _G.webos_launch then _G.webos_launch("/apps/"..id..".lua",r and r.name or id)
   else shell.run("/apps/"..id..".lua") end
 end
+local function getOrOpen(e)
+  local id=rid(e)
+  if reg[id] and not hasUpdate(e) then openApp(id) return end
+  local ok,err=install(e)
+  if ok then setMsg(tostring(e.name).." installed",colors.green) else setMsg(err,colors.red) end
+end
 
-local draw
 local function refresh()
   setMsg("Loading store...",colors.gray) draw()
   catalog,cerr=loadCatalog()
@@ -12898,13 +13003,12 @@ local function pickFile()
     if sc>maxsc then sc=maxsc end
     term.setBackgroundColor(colors.white) term.clear()
     T(1,1,(" Choose a .lua file"..string.rep(" ",W)):sub(1,W),colors.white,colors.blue)
-    T(1,2," "..dir,colors.gray,colors.lightGray)
-    term.setBackgroundColor(colors.lightGray) term.setCursorPos(1,2) term.write(string.rep(" ",W)) T(2,2,clip(dir,W-2),colors.gray,colors.lightGray)
+    T(1,2,string.rep(" ",W),colors.gray,colors.lightGray) T(2,2,clip(dir,W-2),colors.gray,colors.lightGray)
     for i=1,rows do
       local it=items[sc+i]
       if it then T(2,2+i,clip((it[2] and "[+] " or "    ")..it[1],W-2),it[2] and colors.blue or colors.black,colors.white) end
     end
-    local bx=btn(2,H,"Cancel",function() end)
+    T(2,H," Cancel ",colors.black,colors.lightGray)
     local e,a,b,c=os.pullEvent()
     if e=="mouse_click" then
       if c==H and b>=2 and b<=9 then return nil end
@@ -12922,54 +13026,6 @@ local function pickFile()
   end
 end
 
-local function addApp()
-  local path=pickFile()
-  if not path then setMsg("Cancelled",colors.gray) return end
-  local code=rd(path)
-  if not code or #code==0 then setMsg("Cannot read that file",colors.red) return end
-  local fn,err=load(code,"="..fs.getName(path))
-  if not fn then setMsg("Lua error: "..tostring(err):sub(1,60),colors.red) return end
-  local base=cleanId(fs.getName(path))
-  local id=cleanId(ask("App id (letters/numbers):",base))
-  if id=="" then setMsg("Cancelled",colors.gray) return end
-  if fs.exists("/apps/"..id..".lua") and not reg[id] then setMsg("'"..id.."' is a built-in app name, pick another",colors.red) return end
-  local name=ask("Display name:",(reg[id] and reg[id].name) or id)
-  if name=="" then name=id end
-  local desc=ask("Short description:",(reg[id] and reg[id].desc) or "")
-  local author=ask("Author:",cfg.author or os.getComputerLabel() or "me")
-  if author=="" then author="me" end
-  cfg.author=author saveCfg()
-  setMsg("Uploading to Pastebin...",colors.gray) draw()
-  local pb,perr=pbUpload(name,code)
-  if not pb then
-    local manual=ask("Upload failed ("..tostring(perr):sub(1,30).."). Pastebin code:","")
-    if not manual or manual=="" then setMsg("Upload failed: "..tostring(perr),colors.red) return end
-    pb=manual:match("(%w+)%s*$")
-  end
-  local e={id=id,name=name,desc=desc,author=author,pb=pb}
-  setMsg("Publishing to the store...",colors.gray) draw()
-  local ver,perr2=publish(e)
-  if not fs.exists("/apps") then fs.makeDir("/apps") end
-  wr("/apps/"..id..".lua",code)
-  reg[id]={name=name,ver=ver or 1,author=author,pb=pb,desc=desc}
-  saveReg() rescan()
-  if ver then
-    setMsg("Published! Pastebin code: "..pb,colors.green)
-    refresh()
-    if catalog then setMsg("Published! Pastebin code: "..pb,colors.green) end
-  else
-    setMsg("Pastebin "..pb.." ok, but not in store: "..tostring(perr2),colors.red)
-  end
-end
-
--- submissions (everyone) + review (owner) ----------------------------------
-local submitted,review=nil,nil
-local function nopipe(s2) return (tostring(s2):gsub("|","/")) end
-local function chunks(str,n)
-  local t={}
-  for i=1,#str,n do t[#t+1]=str:sub(i,i+n-1) end
-  return t
-end
 local function askMeta(base)
   local id=cleanId(ask("App id (letters/numbers):",base))
   if id=="" then return nil end
@@ -12978,26 +13034,64 @@ local function askMeta(base)
   end
   local name=ask("Display name:",(reg[id] and reg[id].name) or id)
   if name=="" then name=id end
+  local cat=normCat(ask("Type (app or game):",(reg[id] and reg[id].cat) or "app"))
   local desc=ask("Short description:",(reg[id] and reg[id].desc) or "")
   local author=ask("Author:",cfg.author or os.getComputerLabel() or "me")
   if author=="" then author="me" end
   cfg.author=author saveCfg()
-  return id,name,desc,author
+  return id,name,desc,author,cat
 end
 
+local function readLua(path)
+  local code=rd(path)
+  if not code or #code==0 then return nil,"Cannot read that file" end
+  local fn,err=load(code,"="..fs.getName(path))
+  if not fn then return nil,"Lua error: "..tostring(err):sub(1,60) end
+  return code
+end
+
+-- owner: publish directly
+local function addApp()
+  local path=pickFile()
+  if not path then setMsg("Cancelled",colors.gray) return end
+  local code,err=readLua(path)
+  if not code then setMsg(err,colors.red) return end
+  local id,name,desc,author,cat=askMeta(cleanId(fs.getName(path)))
+  if not id then if msg=="" then setMsg("Cancelled",colors.gray) end return end
+  setMsg("Uploading to Pastebin...",colors.gray) draw()
+  local pb,perr=pbUpload(name,code)
+  if not pb then
+    local manual=ask("Upload failed ("..tostring(perr):sub(1,30).."). Pastebin code:","")
+    if not manual or manual=="" then setMsg("Upload failed: "..tostring(perr),colors.red) return end
+    pb=manual:match("(%w+)%s*$")
+  end
+  local e={id=id,name=name,desc=desc,author=author,pb=pb,cat=cat}
+  setMsg("Publishing to the store...",colors.gray) draw()
+  local ver,perr2=publish(e)
+  if not fs.exists("/apps") then fs.makeDir("/apps") end
+  wr("/apps/"..id..".lua",code)
+  reg[id]={name=name,ver=ver or 1,author=author,pb=pb,desc=desc,cat=cat}
+  saveReg() rescan()
+  if ver then
+    refresh()
+    setMsg("Published! Pastebin code: "..pb,colors.green)
+  else
+    setMsg("Pastebin "..pb.." ok, but not in store: "..tostring(perr2),colors.red)
+  end
+end
+
+-- everyone: submit for review
 local function submitApp()
   local path=pickFile()
   if not path then setMsg("Cancelled",colors.gray) return end
-  local code=rd(path)
-  if not code or #code==0 then setMsg("Cannot read that file",colors.red) return end
-  local fn,err=load(code,"="..fs.getName(path))
-  if not fn then setMsg("Lua error: "..tostring(err):sub(1,60),colors.red) return end
-  local id,name,desc,author=askMeta(cleanId(fs.getName(path)))
+  local code,err=readLua(path)
+  if not code then setMsg(err,colors.red) return end
+  local id,name,desc,author,cat=askMeta(cleanId(fs.getName(path)))
   if not id then if msg=="" then setMsg("Cancelled",colors.gray) end return end
   setMsg("Uploading to Pastebin...",colors.gray) draw()
   local pb,perr=pbUpload(name,code)
   if not pb then setMsg("Upload failed: "..tostring(perr),colors.red) return end
-  local line=table.concat({"WOSAPP",id,nopipe(name),nopipe(author),pb,nopipe(desc)},"|")
+  local line=table.concat({"WOSAPP",id,nopipe(name),nopipe(author),pb,cat,nopipe(desc)},"|")
   local sent=false
   if type(cfg.webhook)=="string" and cfg.webhook:match("^https://") then
     setMsg("Sending to the store owner...",colors.gray) draw()
@@ -13005,40 +13099,31 @@ local function submitApp()
       '{"content":"'..jesc("New WebOS app submission: "..line)..'"}',25)
     sent=(r~=nil)
   end
+  local tp=topicOf()
+  if tp then
+    setMsg("Sending to the store owner...",colors.gray) draw()
+    local r=fetch("https://ntfy.sh/"..urlenc(tp),"POST",{["Title"]="WebOS app submission"},"New WebOS app submission: "..line,25)
+    if r~=nil then sent=true end
+  end
   submitted={line=line,sent=sent}
   tab="submitted"
   setMsg(sent and "Submitted!" or "Uploaded. Send the code to the store owner",sent and colors.green or colors.blue)
 end
 
+-- owner: review -----------------------------------------------------------
 local FLAGS={{"fs.delete","deletes files"},{"fs.move","moves files"},{"os.reboot","reboots"},{"os.shutdown","shuts down"},
   {"http.","uses internet"},{"shell.run","runs programs"},{"loadstring","dynamic code"},{"load(","dynamic code"},
   {"dofile","dynamic code"},{"peripheral.","uses peripherals"},{"rednet.","uses network"},{"startup","startup files"},{"settings.","changes settings"}}
 
-local function reviewStart()
-  local s2=ask("Submission code or Pastebin code:","")
-  if not s2 then return end
-  s2=s2:match("^[%s`]*(.-)[%s`]*$") or ""
-  if s2=="" then return end
-  local id,name,author,pb,desc
-  local p=s2:match("^WOSAPP|(.*)$")
-  if p then
-    local f={}
-    for part in (p.."|"):gmatch("([^|]*)|") do f[#f+1]=part end
-    id,name,author,pb,desc=cleanId(f[1]),f[2],f[3],f[4],f[5] or ""
-  else
-    pb=s2:match("(%w+)$")
-  end
-  if not pb or pb=="" or not id and p then setMsg("That code is not valid",colors.red) return end
+local function reviewLoad(p,from)
+  if not p.pb or p.pb=="" or not p.id or p.id=="" then setMsg("That code is not valid",colors.red) return end
   setMsg("Downloading...",colors.gray) draw()
-  local code,err=fetch("https://pastebin.com/raw/"..pb,"GET")
+  local code,err=fetch("https://pastebin.com/raw/"..p.pb,"GET")
   if not code then setMsg("Download failed: "..tostring(err),colors.red) return end
   local fn,cerr2=load(code,"=review")
   if not fn then setMsg("Not valid Lua: "..tostring(cerr2):sub(1,40),colors.red) return end
-  if not p then
-    id,name,desc,author=askMeta("")
-    if not id then if msg=="" then setMsg("Cancelled",colors.gray) end return end
-  elseif fs.exists("/apps/"..id..".lua") and not reg[id] then
-    setMsg("'"..id.."' is a built-in app name",colors.red) return
+  if fs.exists("/apps/"..p.id..".lua") and not reg[p.id] then
+    setMsg("'"..p.id.."' is a built-in app name",colors.red) return
   end
   local flags,seen={},{}
   for _,fl in ipairs(FLAGS) do
@@ -13046,8 +13131,52 @@ local function reviewStart()
   end
   local lines={}
   for l in (code.."\n"):gmatch("([^\n]*)\n") do lines[#lines+1]=(l:gsub("\r",""):gsub("\t","  ")) end
-  review={e={id=id,name=name,desc=desc,author=author,pb=pb},code=code,flags=flags,lines=lines}
+  review={e={id=p.id,name=p.name,desc=p.desc or "",author=p.author,pb=p.pb,cat=normCat(p.cat)},code=code,flags=flags,lines=lines,from=from}
   scroll=0 tab="review" setMsg("",colors.gray)
+end
+
+local function reviewStart()
+  local s=ask("Submission code or Pastebin code:","")
+  if not s then return end
+  s=s:match("^[%s`]*(.-)[%s`]*$") or ""
+  if s=="" then return end
+  local p=s:match("^WOSAPP|(.*)$")
+  if p then
+    local f={}
+    for part in (p.."|"):gmatch("([^|]*)|") do f[#f+1]=part end
+    local ent={id=cleanId(f[1]),name=f[2],author=f[3],pb=f[4]}
+    if #f>=6 then ent.cat=f[5] ent.desc=f[6] else ent.cat="app" ent.desc=f[5] or "" end
+    reviewLoad(ent,"manual")
+  else
+    local pb=s:match("(%w+)$")
+    local id,name,desc,author,cat=askMeta("")
+    if not id then if msg=="" then setMsg("Cancelled",colors.gray) end return end
+    reviewLoad({id=id,name=name,desc=desc,author=author,pb=pb,cat=cat},"manual")
+  end
+end
+
+local function fetchInbox()
+  setMsg("Looking for submissions...",colors.gray) draw()
+  local list,err=inboxFetch()
+  if not list then inbox={items={},note=err} setMsg(err,colors.red) return end
+  local out={}
+  for _,e in ipairs(list) do if not inCatalogPb(e.pb) then out[#out+1]=e end end
+  inbox={items=out,note=(#out==0) and (err or "No pending submissions.") or nil}
+  if err then setMsg(#out.." pending ("..err..")",colors.orange) else setMsg(#out.." pending submission(s)",colors.gray) end
+end
+
+local function openInbox()
+  if tab~="inbox" and tab~="review" and tab~="code" and tab~="detail" then prev=tab end
+  tab="inbox" scroll=0
+  fetchInbox()
+end
+
+local function finishReview(mark)
+  local pb=review.e.pb
+  if mark then done[pb]=true saveDone() pend[pb]=nil wrt(PENDF,pend) end
+  for i=#inbox.items,1,-1 do if inbox.items[i].pb==pb then table.remove(inbox.items,i) end end
+  local back=(review.from=="inbox") and "inbox" or prev
+  review=nil tab=back scroll=0
 end
 
 local function approve()
@@ -13055,7 +13184,7 @@ local function approve()
   local ver,err=publish(review.e)
   if ver then
     local n=review.e.name
-    review=nil tab="store"
+    finishReview(true)
     refresh()
     setMsg("Published "..n.." (v"..ver..")",colors.green)
   else
@@ -13065,23 +13194,26 @@ end
 
 -- system update ---------------------------------------------------------------
 local function checkUpdate()
-  if not repoOk() then setMsg("Set the GitHub repo in the Settings tab",colors.red) return end
-  setMsg("Checking GitHub...",colors.gray) draw()
-  local body,err,code=fetch(raw(VERFILE),"GET")
-  if not body then
-    sys.remote=nil
-    setMsg((code==404) and ("No "..VERFILE.." in the repo yet") or ("Cannot reach GitHub: "..tostring(err)),colors.red)
+  if not repoOk() then setMsg("Set the GitHub repo in Settings",colors.red) return end
+  setMsg("Checking GitHub releases...",colors.gray) draw()
+  local ver,url,src=latestRelease()
+  if not ver then
+    sys.remote=nil sys.url=nil
+    setMsg(tostring(url),colors.red)
     return
   end
-  sys.remote=body:match("[%d%.]+")
-  if not sys.remote then setMsg(VERFILE.." is empty or invalid",colors.red) return end
-  if newer(sys.remote,localVer()) then setMsg("Update available: "..sys.remote,colors.blue)
+  sys.remote=ver sys.url=url sys.src=src
+  if newer(ver,localVer()) then setMsg("Update available: "..ver,colors.blue)
   else setMsg("You are up to date",colors.green) end
 end
 
 local function doUpdate()
+  if not sys.url then checkUpdate() if not sys.url then return end end
   setMsg("Downloading update...",colors.gray) draw()
-  local src,err=fetch(raw(INSTFILE),"GET",nil,nil,90)
+  local src,err=fetch(sys.url,"GET",nil,nil,90)
+  if not src and siteOk() then
+    src,err=fetch(raw(INSTFILE),"GET",nil,nil,90)
+  end
   if not src then setMsg("Download failed: "..tostring(err),colors.red) return end
   if not src:find("WEBOS_SILENT_UPDATE",1,true) then setMsg("That "..INSTFILE.." has no silent update support",colors.red) return end
   local fn,cerr2=load(src,"=update")
@@ -13104,182 +13236,328 @@ local function doUpdate()
   end
 end
 
--- ---------------------------------------------------------------- drawing
-local TABS_L={{"store","Store"},{"installed","Installed"},{"system","System"},{"settings","Settings"}}
-local TABS_S={{"store","Store"},{"installed","Apps"},{"system","Sys"},{"settings","Cfg"}}
+-- ---------------------------------------------------------------- UI pieces
+local function openDetail(e)
+  if tab~="detail" then prev=tab end
+  sel=e tab="detail" scroll=0
+end
 
-local function listApps(items,y0,renderTag,onClick)
-  local n=math.max(1,math.floor((H-y0)/2))
+local function stateTag(e,lib)
+  if hasUpdate(e) then return " Update ",colors.black,colors.orange end
+  if reg[rid(e)] then
+    if lib then return " Open ",colors.white,colors.green end
+    return " Installed ",colors.green,colors.white
+  end
+  return " Get ",colors.white,colors.blue
+end
+
+local function filtered(kind)
+  local out={}
+  if not catalog then return out end
+  local q=query:lower()
+  for i=#catalog,1,-1 do
+    local e=catalog[i]
+    local ok=true
+    if kind=="apps" and e.cat=="game" then ok=false end
+    if kind=="games" and e.cat~="game" then ok=false end
+    if ok and q~="" then
+      local hay=((e.name or "").." "..(e.desc or "").." "..(e.author or "")):lower()
+      if not hay:find(q,1,true) then ok=false end
+    end
+    if ok then out[#out+1]=e end
+  end
+  return out
+end
+
+-- tiles in 1 or 2 columns, 3 rows each
+local function grid(items,y0,lib)
+  local cols=(W>=44) and 2 or 1
+  local tw=(cols==2) and math.floor((W-3)/2) or (W-2)
+  local th=4
+  local rows=math.max(1,math.floor((H-y0+1)/th))
+  local total=math.ceil(#items/cols)
+  local maxsc=math.max(0,total-rows)
+  if scroll>maxsc then scroll=maxsc end
+  for r=1,rows do
+    for c=1,cols do
+      local e=items[(scroll+r-1)*cols+c]
+      if e then
+        local x=2+(c-1)*(tw+1)
+        local y=y0+(r-1)*th
+        icon(x,y,e)
+        hit(x,y,tw,function() openDetail(e) end,3)
+        T(x+4,y,clip(e.name or e.id,tw-4),colors.black)
+        T(x+4,y+1,clip(catLabel(e).." - "..tostring(e.author or "?"),tw-4),colors.gray)
+        local tag,fg,bg=stateTag(e,lib)
+        T(x+4,y+2,tag,fg,bg)
+        hit(x+4,y+2,#tag,function() getOrOpen(e) end)
+      end
+    end
+  end
+  if total>rows then T(W,y0,"^",colors.gray) T(W,H-1,"v",colors.gray) end
+end
+
+local function askSearch()
+  local v=ask("Search apps and games:",query)
+  query=v or ""
+  scroll=0
+  if tab~="home" and tab~="apps" and tab~="games" then tab="home" end
+end
+
+local function searchBar()
+  local owner=tokenSet()
+  local bw=owner and 24 or 19
+  local fw=math.max(8,W-2-bw-1)
+  local label=(query~="") and query or "Search apps and games"
+  T(2,3,(" "..label..string.rep(" ",fw)):sub(1,fw),(query~="") and colors.black or colors.gray,colors.lightGray)
+  hit(2,3,fw,function() askSearch() end)
+  if query~="" then
+    T(2+fw-2,3,"x",colors.red,colors.lightGray)
+    hit(2+fw-3,3,3,function() query="" scroll=0 end)
+  end
+  local bx=btn(2+fw+1,3,"Refresh",function() refresh() end)
+  if owner then
+    bx=btn(bx,3,"Add",function() addApp() end,colors.blue,colors.white)
+    btn(bx,3,"Review",function() openInbox() end,colors.orange,colors.black)
+  else
+    btn(bx,3,"Submit",function() submitApp() end,colors.blue,colors.white)
+  end
+end
+
+local function drawCatalogTab(kind)
+  searchBar()
+  if not catalog then
+    T(2,5,tostring(cerr or "Loading..."),colors.red)
+    return
+  end
+  local items=filtered(kind)
+  local y=5
+  if kind=="home" and query=="" and #catalog>0 then
+    local f=catalog[#catalog]
+    local bg=icolor(f)
+    for r=0,3 do T(2,5+r,string.rep(" ",W-2),colors.white,bg) end
+    T(3,5,"FEATURED",colors.white,bg)
+    T(3,6,clip(f.name or f.id,W-8),colors.white,bg)
+    T(3,7,clip(tostring(f.desc or ""),W-14),colors.white,bg)
+    local tag,fg,tb=stateTag(f)
+    T(3,8,tag,fg,tb)
+    hit(3,8,#tag,function() getOrOpen(f) end)
+    hit(2,5,W-2,function() openDetail(f) end,3)
+    y=9
+    T(2,y,"Newest",colors.blue) y=y+1
+  else
+    local title=(query~="") and ("Results for '"..query.."'") or (kind=="games" and "Games" or kind=="apps" and "Apps" or "All")
+    T(2,y,clip(title,W-2),colors.blue) y=y+1
+  end
+  if #items==0 then
+    T(2,y+1,(#catalog==0) and "The store is empty." or "Nothing found.",colors.gray)
+  else
+    grid(items,y)
+  end
+end
+
+local function drawLibrary()
+  T(2,3,"Your installed apps and games",colors.gray)
+  local list=regSorted()
+  if #list==0 then T(2,5,"Nothing installed yet. Visit Home.",colors.gray) return end
+  local items={}
+  for _,e in ipairs(list) do
+    local ce=catEntry(e.id)
+    items[#items+1]=ce or e
+  end
+  grid(items,5,true)
+end
+
+local function drawDetail()
+  local e=sel
+  if not e then return end
+  btn(2,3,"< Back",function() tab=prev sel=nil scroll=0 end)
+  icon(2,5,e)
+  T(7,5,clip(e.name or e.id,W-7),colors.black)
+  T(7,6,clip(catLabel(e).." - "..tostring(e.author or "?").." - v"..tostring(e.ver or 1),W-7),colors.gray)
+  local id=rid(e)
+  local bx=2
+  if not reg[id] then
+    bx=btn(bx,8,"Get",function()
+      local ok,err=install(e)
+      if ok then setMsg(tostring(e.name).." installed",colors.green) else setMsg(err,colors.red) end
+    end,colors.blue,colors.white)
+  else
+    if hasUpdate(e) then
+      bx=btn(bx,8,"Update",function()
+        local ok,err=install(e)
+        if ok then setMsg(tostring(e.name).." updated",colors.green) else setMsg(err,colors.red) end
+      end,colors.orange,colors.black)
+    end
+    bx=btn(bx,8,"Open",function() openApp(id) end,colors.green,colors.white)
+    btn(bx,8,"Remove",function() remove(id) setMsg("Removed "..tostring(e.name),colors.gray) tab=prev sel=nil end,colors.red,colors.white)
+  end
+  local y=10
+  for _,l in ipairs(wrap((e.desc and e.desc~="") and e.desc or "No description.",W-2)) do
+    if y<H-2 then T(2,y,l) y=y+1 end
+  end
+  if e.pb then T(2,H-1,"pastebin get "..e.pb,colors.gray) end
+end
+
+local function drawSubmitted()
+  if not submitted then return end
+  T(2,4,"Your app was uploaded.",colors.green)
+  local y=6
+  if submitted.sent then
+    T(2,y,"The store owner got it and will review it.",colors.gray)
+  else
+    T(2,y,"Send this code to the store owner:",colors.gray) y=y+2
+    for _,l in ipairs(chunks(submitted.line,W-2)) do if y<H-3 then T(2,y,l) y=y+1 end end
+  end
+  btn(2,H-2,"Done",function() tab="home" submitted=nil end,colors.blue,colors.white)
+end
+
+local function drawInbox()
+  btn(2,3,"< Back",function() tab=prev scroll=0 end)
+  local bx=btn(11,3,"Fetch",function() fetchInbox() end)
+  btn(bx,3,"Enter code",function() reviewStart() end)
+  local items=inbox.items
+  if #items==0 then
+    for i,l in ipairs(wrap(inbox.note or "No pending submissions.",W-2)) do T(2,4+i,l,colors.gray) end
+    return
+  end
+  local n=math.max(1,math.floor((H-5)/2))
   local maxsc=math.max(0,#items-n)
   if scroll>maxsc then scroll=maxsc end
   for k=1,n do
     local e=items[scroll+k]
     if e then
-      local y=y0+(k-1)*2
-      local tag,tc=renderTag(e)
-      T(2,y,clip(e.name or e.id,W-#tag-4),colors.blue)
-      T(W-#tag,y,tag,tc)
-      T(2,y+1,clip((e.author and (e.author.." - ") or "")..(e.desc or ""),W-2),colors.gray)
-      hit(1,y,W,function() onClick(e) end,2)
+      local y=5+(k-1)*2
+      T(2,y,clip(tostring(e.name).." ["..catLabel(e).."]",W-12),colors.blue)
+      T(W-8,y," Review ",colors.black,colors.orange)
+      T(2,y+1,clip("by "..tostring(e.author).." - "..tostring(e.desc),W-2),colors.gray)
+      hit(1,y,W,function() reviewLoad(e,"inbox") end,2)
     end
   end
-  if #items>n then T(W,y0,"^",colors.gray) T(W,H-1,"v",colors.gray) end
 end
+
+local function drawReview()
+  if not review then return end
+  local e=review.e
+  btn(2,3,"Reject",function() finishReview(true) setMsg("Rejected",colors.gray) end,colors.red,colors.white)
+  icon(2,5,e)
+  T(7,5,clip(e.name,W-7),colors.black)
+  T(7,6,clip(catLabel(e).." - "..tostring(e.author).." - id "..e.id,W-7),colors.gray)
+  T(2,8,#review.code.." bytes, "..#review.lines.." lines, pb "..e.pb,colors.gray)
+  local y=10
+  for _,l in ipairs(wrap(e.desc~="" and e.desc or "No description.",W-2)) do if y<H-6 then T(2,y,l) y=y+1 end end
+  y=y+1
+  if #review.flags>0 then
+    for _,l in ipairs(wrap("Uses: "..table.concat(review.flags,", "),W-2)) do if y<H-3 then T(2,y,l,colors.orange) y=y+1 end end
+  else
+    T(2,y,"No risky calls found (not a guarantee)",colors.green)
+  end
+  local bx=btn(2,H-2,"View code",function() scroll=0 tab="code" end)
+  btn(bx,H-2,"Approve & publish",function() approve() end,colors.green,colors.white)
+end
+
+local function drawCode()
+  if not review then return end
+  btn(2,3,"< Back",function() scroll=0 tab="review" end)
+  local rows=H-5
+  local maxsc=math.max(0,#review.lines-rows)
+  if scroll>maxsc then scroll=maxsc end
+  for i=1,rows do
+    local l=review.lines[scroll+i]
+    if l then T(1,4+i,string.format("%3d ",scroll+i),colors.gray) T(5,4+i,l) end
+  end
+end
+
+local function drawSystem()
+  T(2,4,"WebOS version: "..localVer())
+  T(2,5,"Latest release: "..(sys.remote and (sys.remote.." ("..tostring(sys.src)..")") or "(not checked)"),colors.gray)
+  T(2,6,ghOk() and ("Source: github.com/"..cfg.user.."/"..cfg.repo) or "Source: not set (Settings tab)",colors.gray)
+  btn(2,8,"Check for updates",function() checkUpdate() end,colors.blue,colors.white)
+  if sys.done then
+    btn(2,10,"Restart now",function() os.reboot() end,colors.green,colors.white)
+  elseif sys.remote and newer(sys.remote,localVer()) then
+    btn(2,10,"Update now",function() doUpdate() end,colors.orange,colors.black)
+    T(2,12,"Your apps and settings are kept.",colors.gray)
+  end
+end
+
+local FIELDS={
+  {"GitHub user","user",false,true},{"Repository","repo",false,true},{"Branch","branch",false,true},
+  {"Site URL (optional)","site",false,false},{"Inbox topic (ntfy)","topic",false,false},{"GitHub token","token",true,false},
+  {"Discord webhook","webhook",true,false},{"Discord bot token","dbot",true,false},{"Discord channel ID","dchan",false,false},
+}
+local function drawSettings()
+  for i,f in ipairs(FIELDS) do
+    local y=3+i
+    local label,key,secret,required=f[1],f[2],f[3],f[4]
+    local cur=cfg[key]
+    local shown
+    if type(cur)~="string" or cur=="" then shown="(none)"
+    elseif key=="token" then shown="****"..cur:sub(-4)
+    elseif secret then shown="(set)"
+    else shown=cur end
+    T(2,y,label,colors.gray)
+    T(22,y,clip(shown,W-30))
+    btn(W-6,y,"Edit",function()
+      local v=ask(label..(required and ":" or " (empty = clear):"),secret and "" or (cur or ""),secret and "*" or nil)
+      if v and v~="" then cfg[key]=v saveCfg()
+      elseif v and not required then cfg[key]=nil saveCfg() end
+    end)
+  end
+  local y=5+#FIELDS
+  for i,l in ipairs(wrap("GitHub token: publish apps and updates (this repo only). Inbox topic: where submissions arrive (free, ntfy.sh). Discord is optional.",W-2)) do
+    T(2,y+i-1,l,colors.gray)
+  end
+end
+
+-- ---------------------------------------------------------------- drawing
+local TABS_L={{"home","Home"},{"apps","Apps"},{"games","Games"},{"library","Library"},{"system","Updates"},{"settings","Settings"}}
+local TABS_M={{"home","Home"},{"apps","Apps"},{"games","Games"},{"library","Library"},{"system","Update"},{"settings","Cfg"}}
+local TABS_S={{"home","Home"},{"apps","Apps"},{"games","Game"},{"library","Mine"},{"system","Upd"},{"settings","Cfg"}}
 
 draw=function()
   hits={}
   term.setBackgroundColor(colors.white) term.setTextColor(colors.black) term.clear()
   T(1,1,string.rep(" ",W),colors.white,colors.blue)
-  T(2,1,"App Store",colors.white,colors.blue)
+  T(2,1,"WebOS Store",colors.white,colors.blue)
   local vs="v"..localVer()
   T(W-#vs,1,vs,colors.white,colors.blue)
-  -- tabs
   term.setBackgroundColor(colors.lightGray) term.setCursorPos(1,2) term.write(string.rep(" ",W))
-  local tl=(W>=40) and TABS_L or TABS_S
+  local tl=(W>=56) and TABS_L or ((W>=49) and TABS_M or TABS_S)
+  local modal=(tab=="detail" or tab=="review" or tab=="code" or tab=="inbox" or tab=="submitted")
+  local cur=modal and prev or tab
   local x=2
-  local cur=(tab=="detail") and prev or tab
   for _,t in ipairs(tl) do
     local on=(t[1]==cur)
     T(x,2," "..t[2].." ",on and colors.blue or colors.black,on and colors.white or colors.lightGray)
     local key=t[1]
-    hit(x,2,#t[2]+2,function() tab=key scroll=0 sel=nil end)
+    hit(x,2,#t[2]+2,function() tab=key scroll=0 sel=nil setMsg("",colors.gray) end)
     x=x+#t[2]+3
   end
 
-  if tab=="store" then
-    local bx=btn(2,3,"Refresh",function() refresh() end)
-    if type(cfg.token)=="string" and cfg.token~="" then
-      bx=btn(bx,3,"+ Add new app",function() addApp() end,colors.blue,colors.white)
-      btn(bx,3,"Review",function() reviewStart() end,colors.orange,colors.black)
-    else
-      btn(bx,3,"Submit app",function() submitApp() end,colors.blue,colors.white)
-    end
-    if not catalog and not cerr then T(2,5,"Press Refresh to load the store",colors.gray) end
-    if catalog then
-      if #catalog==0 then T(2,5,"The store is empty. Add the first app!",colors.gray) end
-      listApps(catalog,5,function(e)
-        if hasUpdate(e) then return "Update",colors.orange
-        elseif reg[e.id] then return "Installed",colors.green end
-        return "Get",colors.blue
-      end,function(e) sel=e prev="store" tab="detail" scroll=0 end)
-    elseif cerr then
-      for i,l in ipairs(wrap(cerr,W-2)) do T(2,4+i,l,colors.red) end
-    end
-
-  elseif tab=="installed" then
-    local list=regSorted()
-    if #list==0 then T(2,4,"No store apps installed yet.",colors.gray) end
-    listApps(list,4,function(e)
-      local ce=catEntry(e.id)
-      if ce and hasUpdate(ce) then return "Update",colors.orange end
-      return "v"..tostring(e.ver or 1),colors.gray
-    end,function(e) sel=catEntry(e.id) or e prev="installed" tab="detail" scroll=0 end)
-
-  elseif tab=="detail" and sel then
-    local e=sel
-    btn(2,3,"< Back",function() tab=prev sel=nil end)
-    T(2,5,clip(e.name or e.id,W-2),colors.blue)
-    T(2,6,"By "..tostring(e.author or "?").."   v"..tostring(e.ver or 1),colors.gray)
-    local y=8
-    for _,l in ipairs(wrap(e.desc and e.desc~="" and e.desc or "No description.",W-2)) do
-      if y<H-5 then T(2,y,l) y=y+1 end
-    end
-    if e.pb then T(2,H-4,"pastebin get "..e.pb,colors.gray) end
-    local id=cleanId(e.id)
-    local bx=2
-    local inst=reg[id]
-    if not inst then
-      bx=btn(bx,H-2,"Install",function()
-        local ok,err=install(e)
-        if ok then setMsg(e.name.." installed",colors.green) else setMsg(err,colors.red) end
-      end,colors.blue,colors.white)
-    else
-      if hasUpdate(e) then
-        bx=btn(bx,H-2,"Update",function()
-          local ok,err=install(e)
-          if ok then setMsg(e.name.." updated",colors.green) else setMsg(err,colors.red) end
-        end,colors.orange,colors.black)
-      end
-      bx=btn(bx,H-2,"Open",function() openApp(id) end,colors.green,colors.white)
-      btn(bx,H-2,"Remove",function() remove(id) setMsg("Removed "..tostring(e.name),colors.gray) tab=prev sel=nil end,colors.red,colors.white)
-    end
-
-  elseif tab=="submitted" and submitted then
-    T(2,4,"Your app was uploaded.",colors.green)
-    local y=6
-    if submitted.sent then
-      T(2,y,"The store owner got it and will review it.",colors.gray)
-    else
-      T(2,y,"Send this code to the store owner:",colors.gray) y=y+2
-      for _,l in ipairs(chunks(submitted.line,W-2)) do if y<H-3 then T(2,y,l) y=y+1 end end
-    end
-    btn(2,H-2,"Done",function() tab="store" submitted=nil end,colors.blue,colors.white)
-
-  elseif tab=="review" and review then
-    local e=review.e
-    btn(2,3,"Reject",function() review=nil tab="store" setMsg("Rejected",colors.gray) end,colors.red,colors.white)
-    T(2,5,clip(e.name,W-2),colors.blue)
-    T(2,6,"id: "..e.id.."  by "..tostring(e.author),colors.gray)
-    T(2,7,#review.code.." bytes, "..#review.lines.." lines  pb: "..e.pb,colors.gray)
-    local y=9
-    for _,l in ipairs(wrap(e.desc~="" and e.desc or "No description.",W-2)) do if y<H-6 then T(2,y,l) y=y+1 end end
-    y=y+1
-    if #review.flags>0 then
-      for _,l in ipairs(wrap("Uses: "..table.concat(review.flags,", "),W-2)) do if y<H-3 then T(2,y,l,colors.orange) y=y+1 end end
-    else
-      T(2,y,"No risky calls found (not a guarantee)",colors.green)
-    end
-    local bx=btn(2,H-2,"View code",function() scroll=0 tab="code" end)
-    btn(bx,H-2,"Approve & publish",function() approve() end,colors.green,colors.white)
-
-  elseif tab=="code" and review then
-    btn(2,3,"< Back",function() scroll=0 tab="review" end)
-    local rows=H-5
-    local maxsc=math.max(0,#review.lines-rows)
-    if scroll>maxsc then scroll=maxsc end
-    for i=1,rows do
-      local l=review.lines[scroll+i]
-      if l then T(1,4+i,string.format("%3d ",scroll+i),colors.gray) T(5,4+i,l) end
-    end
-
-  elseif tab=="system" then
-    T(2,4,"WebOS version: "..localVer())
-    T(2,5,"Latest on GitHub: "..(sys.remote or "(not checked)"),colors.gray)
-    T(2,6,siteOk() and ("Site: "..cfg.site) or (ghOk() and ("Repo: "..cfg.user.."/"..cfg.repo.."@"..(cfg.branch or "main")) or "Source: not set (Settings tab)"),colors.gray)
-    local bx=btn(2,8,"Check for updates",function() checkUpdate() end,colors.blue,colors.white)
-    if sys.done then
-      btn(2,10,"Restart now",function() os.reboot() end,colors.green,colors.white)
-    elseif sys.remote and newer(sys.remote,localVer()) then
-      btn(2,10,"Update now",function() doUpdate() end,colors.orange,colors.black)
-      T(2,12,"Your apps and settings are kept.",colors.gray)
-    end
-
-  elseif tab=="settings" then
-    local function row(y,label,val,fn,btxt)
-      T(2,y,label,colors.gray) T(2,y+1,clip(val,W-14))
-      btn(W-#btxt-2,y+1,btxt,fn)
-    end
-    row(3,"GitHub user",cfg.user or "",function() local v=ask("GitHub user:",cfg.user) if v~="" then cfg.user=v saveCfg() end end,"Edit")
-    row(5,"Repository",cfg.repo or "",function() local v=ask("Repository name:",cfg.repo) if v~="" then cfg.repo=v saveCfg() end end,"Edit")
-    row(7,"Branch",cfg.branch or "main",function() local v=ask("Branch:",cfg.branch or "main") if v~="" then cfg.branch=v saveCfg() end end,"Edit")
-    local tk=(type(cfg.token)=="string" and cfg.token~="") and ("****"..cfg.token:sub(-4)) or "(none - only needed to publish)"
-    row(9,"GitHub token",tk,function()
-      local v=ask("Token (empty = clear):","","*")
-      cfg.token=(v~="") and v or nil saveCfg()
-    end,"Set")
-    row(11,"Site URL (GitHub Pages)",cfg.site or "",function() local v=ask("Site URL (empty = use raw GitHub):",cfg.site or "") cfg.site=(v~="") and v or nil saveCfg() end,"Edit")
-    row(13,"Discord webhook (app submissions)",(type(cfg.webhook)=="string" and cfg.webhook~="") and "(set)" or "(none)",function()
-      local v=ask("Webhook URL (empty = clear):","","*") cfg.webhook=(v~="") and v or nil saveCfg()
-    end,"Set")
-    for i,l in ipairs(wrap("Token: fine-grained, this repo only, Contents read/write.",W-2)) do T(2,15+i,l,colors.gray) end
-  end
+  if tab=="home" then drawCatalogTab("home")
+  elseif tab=="apps" then drawCatalogTab("apps")
+  elseif tab=="games" then drawCatalogTab("games")
+  elseif tab=="library" then drawLibrary()
+  elseif tab=="detail" then drawDetail()
+  elseif tab=="submitted" then drawSubmitted()
+  elseif tab=="inbox" then drawInbox()
+  elseif tab=="review" then drawReview()
+  elseif tab=="code" then drawCode()
+  elseif tab=="system" then drawSystem()
+  elseif tab=="settings" then drawSettings() end
 
   if msg~="" then T(1,H,(" "..msg..string.rep(" ",W)):sub(1,W),msgc,colors.white) end
 end
 
 -- ---------------------------------------------------------------- main
 term.setCursorBlink(false)
-if args[1]=="update" then tab="system" draw() checkUpdate() end
+draw()
+if args[1]=="update" then
+  tab="system" draw() checkUpdate()
+else
+  refresh()
+end
 while true do
   draw()
   local e,a,b,c=os.pullEvent()
