@@ -1,14 +1,4 @@
 {
+  apps = {},
   topic = "webos-moaz-k8f2x9q",
-  apps = {
-    {
-      author = "hhf",
-      ver = 1,
-      desc = "dd",
-      cat = "app",
-      pb = "vqjnrFju",
-      id = "magic8",
-      name = "magic8",
-    },
-  },
 }
