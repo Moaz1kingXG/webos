@@ -1,20 +1,30 @@
 {
+  topic = "webos-moaz-k8f2x9q",
   apps = {
     {
-      name = "hello",
       desc = "test",
-      author = "WebOS test",
-      ver = 1,
       pb = "dg4YbNch",
+      name = "hello",
+      author = "WebOS test",
       id = "hello",
+      ver = 1,
     },
     {
+      pb = "XyGTTpUD",
+      desc = "dd",
       name = "rolldice",
       author = "dhkjgd",
-      pb = "XyGTTpUD",
-      ver = 1,
-      desc = "dd",
       id = "rolldice",
+      ver = 1,
+    },
+    {
+      desc = "dd",
+      ver = 1,
+      cat = "game",
+      name = "reaction",
+      author = "WebOS test",
+      id = "reaction",
+      pb = "P0GU1HXL",
     },
   },
 }
