@@ -1,13 +1,6 @@
 {
+  topic = "webos-moaz-k8f2x9q",
   apps = {
-    {
-      author = "WebOS test",
-      ver = 1,
-      desc = "test",
-      pb = "dg4YbNch",
-      id = "hello",
-      name = "hello",
-    },
     {
       author = "hhf",
       ver = 1,
@@ -18,5 +11,4 @@
       name = "magic8",
     },
   },
-  topic = "webos-moaz-k8f2x9q",
 }
