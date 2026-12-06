@@ -1,4 +1,4 @@
-[README.md](https://github.com/user-attachments/files/35950787/README.md)
+[README.md](https://github.com/user-attachments/files/35951141/README.md)
 <div align="center">
 
 # 🪟 WebOS
@@ -9,7 +9,7 @@
 
 [English](#-english) · [العربية](#-العربية)
 
-![version](https://img.shields.io/badge/version-4.3.1-blue) ![platform](https://img.shields.io/badge/CC%3ATweaked-1.12.2-green) ![store](https://img.shields.io/badge/App%20Store-built--in-orange)
+![version](https://img.shields.io/badge/version-4.3.2-blue) ![platform](https://img.shields.io/badge/CC%3ATweaked-1.12.2-green) ![store](https://img.shields.io/badge/App%20Store-built--in-orange)
 
 </div>
 
