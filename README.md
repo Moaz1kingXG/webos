@@ -1,4 +1,4 @@
-[README.md](https://github.com/user-attachments/files/35951173/README.md)
+[README.md](https://github.com/user-attachments/files/35951795/README.md)
 <div align="center">
 
 # 🪟 WebOS
@@ -9,7 +9,7 @@
 
 [English](#-english) · [العربية](#-العربية)
 
-![version](https://img.shields.io/badge/version-4.3.2-blue) ![platform](https://img.shields.io/badge/CC%3ATweaked-1.12.2-green) ![store](https://img.shields.io/badge/App%20Store-built--in-orange)
+![version](https://img.shields.io/badge/version-4.3.3-blue) ![platform](https://img.shields.io/badge/CC%3ATweaked-1.12.2-green) ![store](https://img.shields.io/badge/App%20Store-built--in-orange)
 
 </div>
 
@@ -102,40 +102,6 @@ Tips: use `term.getSize()` and handle `term_resize`, because apps run inside res
 
 Open **App Store → Updates → Check for updates**. If a newer release exists, press **Update now**, then **Restart now**. Your settings and store apps are kept.
 
-## 🧑‍💻 For the maintainer
-
-<details>
-<summary>Releasing a new version</summary>
-
-1. Change `WEBOS_VERSION` at the top of `install.lua`.
-2. Upload `install.lua` (and `version.txt` with the same number) to this repository.
-3. Create a **GitHub Release**: the tag is the version number (for example `4.3.2`), and attach `install.lua` as a release file.
-4. Devices see the new version in **Updates**.
-
-</details>
-
-<details>
-<summary>Setting up the store owner computer</summary>
-
-1. Create a fine-grained GitHub token for this repository only, with **Contents: Read and write**.
-2. In the store open **Settings** and fill in GitHub user, Repository, Branch and the token.
-3. Set **Inbox topic (ntfy)** to a long random name. After the first publish, every device learns it automatically and submissions arrive in that inbox.
-4. Press **Review** to see pending submissions, check the code (**View code**), then **Approve & publish** or **Reject**.
-
-Never put your token on computers that belong to other people.
-
-</details>
-
-### Repository files
-
-| File | Purpose |
-| --- | --- |
-| `install.lua` | Full installer and updater source. |
-| `version.txt` | Version number (used as a fallback). |
-| `store.db` | The store catalog (created automatically). |
-| `index.html` | Placeholder page for GitHub Pages. |
-
----
 
 <a name="-العربية"></a>
 
@@ -226,42 +192,6 @@ end
 
 افتح **App Store ← Updates ← Check for updates**. لو فيه إصدار أحدث اضغط **Update now** وبعدها **Restart now**. إعداداتك وتطبيقات المتجر بتفضل زي ما هي.
 
-## 🧑‍💻 للمالك (Maintainer)
-
-<details>
-<summary>إصدار نسخة جديدة</summary>
-
-1. غيّر `WEBOS_VERSION` في أول `install.lua`.
-2. ارفع `install.lua` (و`version.txt` بنفس الرقم) على الـ repo.
-3. اعمل **GitHub Release**: الـ tag هو رقم الإصدار (مثلًا `4.3.2`)، وارفق `install.lua` كملف في الـ Release.
-4. الأجهزة هتشوف النسخة الجديدة في **Updates**.
-
-</details>
-
-<details>
-<summary>إعداد كمبيوتر المالك</summary>
-
-1. اعمل GitHub token من النوع fine-grained للـ repo ده بس، بصلاحية **Contents: Read and write**.
-2. في المتجر افتح **Settings** واملا GitHub user و Repository و Branch والتوكن.
-3. اكتب في **Inbox topic (ntfy)** اسم عشوائي طويل. بعد أول نشر، كل الأجهزة بتعرفه لوحدها، والطلبات بتوصل للصندوق ده.
-4. اضغط **Review** لتشوف الطلبات المعلقة، وراجع الكود (**View code**)، وبعدين **Approve & publish** أو **Reject**.
-
-ما تحطش التوكن أبدًا على أجهزة بتاعة ناس تانية.
-
-</details>
-
-### ملفات الـ repo
-
-| الملف | وظيفته |
-| --- | --- |
-| `install.lua` | ملف التثبيت والتحديث الكامل. |
-| `version.txt` | رقم الإصدار (احتياطي). |
-| `store.db` | كتالوج المتجر (بيتعمل تلقائيًا). |
-| `index.html` | صفحة بسيطة لـ GitHub Pages. |
-
-</div>
-
----
 
 <div align="center">
 
