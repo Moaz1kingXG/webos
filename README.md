@@ -1,4 +1,4 @@
-[README.md](https://github.com/user-attachments/files/35951795/README.md)
+[README.md](https://github.com/user-attachments/files/36001135/README.md)
 <div align="center">
 
 # 🪟 WebOS
@@ -9,7 +9,7 @@
 
 [English](#-english) · [العربية](#-العربية)
 
-![version](https://img.shields.io/badge/version-4.3.3-blue) ![platform](https://img.shields.io/badge/CC%3ATweaked-1.12.2-green) ![store](https://img.shields.io/badge/App%20Store-built--in-orange)
+![version](https://img.shields.io/badge/version-4.3.4-blue) ![platform](https://img.shields.io/badge/CC%3ATweaked-1.12.2-green) ![store](https://img.shields.io/badge/App%20Store-built--in-orange)
 
 </div>
 
@@ -102,6 +102,7 @@ Tips: use `term.getSize()` and handle `term_resize`, because apps run inside res
 
 Open **App Store → Updates → Check for updates**. If a newer release exists, press **Update now**, then **Restart now**. Your settings and store apps are kept.
 
+---
 
 <a name="-العربية"></a>
 
@@ -192,8 +193,13 @@ end
 
 افتح **App Store ← Updates ← Check for updates**. لو فيه إصدار أحدث اضغط **Update now** وبعدها **Restart now**. إعداداتك وتطبيقات المتجر بتفضل زي ما هي.
 
+</div>
+
+---
 
 <div align="center">
+
+💙 [Thank you / شكرًا لكم](THANKS.md)
 
 Made with ❤️ by [Moaz1kingXG](https://github.com/Moaz1kingXG)
 
