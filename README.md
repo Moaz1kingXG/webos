@@ -1,206 +1,240 @@
-[README.md](https://github.com/user-attachments/files/36001135/README.md)
-<div align="center">
+[readme_1.md](https://github.com/user-attachments/files/36182856/readme_1.md)
+# NovaOS
 
-# 🪟 WebOS
+**NovaOS** is a macOS-inspired desktop and mobile operating system for **CC:Tweaked (ComputerCraft 1.12.2)**, packaged with a graphical setup wizard, a dedicated Pocket Computer edition, and an integrated **App Store** powered by a catalog of 53 downloadable apps and games.
 
-**A Windows 11 style desktop operating system for ComputerCraft (CC:Tweaked) and CraftOS-PC**
+> **العربية:** يتوفر الشرح الكامل باللغة العربية في القسم الثاني من هذا الملف أدناه.
 
-**نظام تشغيل بشكل ويندوز 11 لـ ComputerCraft (CC:Tweaked) و CraftOS-PC**
+## Key Features
 
-[English](#-english) · [العربية](#-العربية)
+- **macOS-Inspired Desktop Environment**: Floating Dock with pinned apps, Launchpad (`Apps`), top menu bar with `Nova` menu, `Quick` Control Center, live clock (12h/24h & optional seconds), and traffic-light window controls (`x` close, `-` minimize, `+` maximize/restore).
+- **Personalization & Themes**: Light and Dark modes, custom accent colors, multiple wallpaper styles (`bands`, `dots`, `lines`, `grid`), icon styles (`flat`, `tile`, classic), brightness slider, night-light tinting, and lock screen.
+- **Multi-Language Support**: Built-in localization (`lang.lua`) for **English**, **Español**, **Français**, **Deutsch**, **Português**, and **Italiano**.
+- **Pocket Computer Edition**: `startup.lua` automatically detects `pocket` devices and boots `/phone/os.lua` with a mobile-friendly launcher and 29 pocket apps and games.
+- **External Monitor Support**: Switch display output between the computer terminal and an attached CC:Tweaked monitor directly from the Nova menu or Quick Control Center.
+- **Integrated App Store & OTA Updates**: Browse and install extra applications and games directly from the repository (`store.db`), and update the OS from the latest **GitHub Release** while keeping your apps and settings.
 
-![version](https://img.shields.io/badge/version-4.3.4-blue) ![platform](https://img.shields.io/badge/CC%3ATweaked-1.12.2-green) ![store](https://img.shields.io/badge/App%20Store-built--in-orange)
+## Installation (CC:Tweaked)
 
-</div>
+Make sure `http` is enabled in your CC:Tweaked config, then open a **Computer** or **Pocket Computer** (Advanced / Color recommended) and choose one of the two methods below:
 
----
+### Method 1: Install via Pastebin (WebOS 4.3.1 → NovaOS 4.3.6)
 
-<a name="-english"></a>
+1. Run the Pastebin installer in CraftOS (it reads directly from the repository and installs **WebOS 4.3.1**):
 
-# 🇬🇧 English
-
-## ✨ Features
-
-- **Desktop** with draggable windows, taskbar, Start menu, quick settings, light/dark theme.
-- **Built-in apps**: File Explorer, Notepad, WordPad, Paint, Calculator, Media Player, Browser, Calendar, To Do, Photos, Task Manager, Terminal and more.
-- **40 games** (including multiplayer ones) such as Tetris, Snake, 2048, Wordle, Minesweeper, Solitaire and Pong.
-- **Phone OS** for pocket computers.
-- **App Store** (Microsoft Store style): browse Apps and Games, search, install, update and remove apps with one click.
-- **Community apps**: anyone can submit an app, and the owner reviews it before it appears in the store.
-- **Online updates**: the system checks GitHub Releases and updates itself without touching your settings or installed apps.
-
-## 📦 Requirements
-
-- ComputerCraft: Tweaked 1.12.2 (or later) or **CraftOS-PC**.
-- **HTTP API enabled** (needed for installing, the store and updates).
-- Allowed domains: `pastebin.com`, `github.com`, `githubusercontent.com`, `api.github.com`, and `ntfy.sh` (only for app submissions).
-
-## 🚀 Installation
-
-On a computer, run:
-
-```
+```lua
 pastebin run ryds408d
 ```
 
-This downloads the full installer from this repository and starts the setup wizard. Choose the components you want, wait for the installation to finish, and the computer reboots into WebOS.
+2. Once installed, open **Settings** (or **App Store → Updates**) and click **Check for updates** → **Update now**. The updater automatically fetches the latest release from **GitHub Releases** and upgrades to **NovaOS 4.3.6** while keeping your apps and settings.
 
-> The installer file is large, so the Pastebin script is only a tiny downloader. The real installer always comes from this repository.
+### Method 2: Direct Install via GitHub (`install.lua`)
 
-## 🛍️ App Store
-
-Open **App Store** from the Start menu.
-
-| Tab | What it does |
-| --- | --- |
-| **Home** | Featured app and the newest apps. |
-| **Apps / Games** | Browse by type. |
-| **Library** | Everything you installed, with Update and Open buttons. |
-| **Updates** | Check for and install WebOS updates. |
-| **Settings** | Repository, token and inbox settings (for the owner). |
-
-- Use the **search box** to find apps by name, description or author.
-- Click **Get** to install, **Open** to run, **Update** when a new version is available.
-- Apps are downloaded from Pastebin and listed in `store.db` in this repository.
-
-> ⚠️ Store apps run with full access to the computer. Install only apps you trust.
-
-## 📤 Submit your own app
-
-1. Write your app as a normal Lua program (see below) and save it as a `.lua` file.
-2. In the store press **Submit**, choose your file, then enter an id, name, type (`app` or `game`), description and author.
-3. The app is uploaded to Pastebin and the request goes to the store owner.
-4. After the owner approves it, everyone sees it in the store.
-
-To publish a new version of your app, submit it again with the **same id**. The version number goes up and users get an **Update** button.
-
-### Writing an app
-
-An app is just a Lua program that draws with the `term` API and reads events:
+Run directly in one step from the latest GitHub Release:
 
 ```lua
-local W, H = term.getSize()
-term.setBackgroundColor(colors.white)
-term.setTextColor(colors.black)
-term.clear()
-term.setCursorPos(2, 2)
-term.write("Hello from my app!")
-
-while true do
-  local e, a, b, c = os.pullEvent()
-  if e == "mouse_click" then
-    -- a = button, b = x, c = y
-  elseif e == "key" then
-    -- a = key code
-  end
-end
+wget run https://github.com/<USER>/<REPO>/releases/latest/download/install.lua
 ```
 
-Tips: use `term.getSize()` and handle `term_resize`, because apps run inside resizable windows.
+Or download and run manually:
 
-## 🔄 Updating WebOS
+```lua
+wget https://github.com/<USER>/<REPO>/releases/latest/download/install.lua install.lua
+install
+```
 
-Open **App Store → Updates → Check for updates**. If a newer release exists, press **Update now**, then **Restart now**. Your settings and store apps are kept.
+Then follow the **NovaOS Setup** wizard:
+1. Select your language and review the welcome screen.
+2. Accept the license terms (`F8`).
+3. Choose the components to install and confirm the target drive (any existing `startup.lua` is automatically backed up to `startup.lua.bak`).
+4. Wait for installation to finish and reboot into NovaOS.
+
+## Repository Structure
+
+```text
+webos/
+├── install.lua        # Self-extracting GUI installer & OS bundle (v4.3.6, 63 embedded files)
+├── store.db           # App Store catalog database (53 apps & games)
+├── store_apps.zip     # Archive of all 53 App Store Lua packages
+├── store_apps/        # Extracted App Store .lua files (required for live in-game downloads)
+└── version.txt        # Optional fallback version string (4.3.6)
+```
+
+> **Note for Repository Setup:** Extract `store_apps.zip` into the `store_apps/` directory at the root of the `main` branch so the in-game App Store can download `store_apps/<id>.lua` directly, and publish `install.lua` as a **GitHub Release** asset so **Check for updates** fetches the latest release automatically.
+
+## Built-in Applications
+
+### Desktop (`apps/`)
+
+| Category | Included Apps |
+| :--- | :--- |
+| **Core & Productivity** | File Explorer (`explorer`), Edge Browser (`browser`), Notepad (`notepad`), Calculator (`calc`), Clock (`clock`), Terminal (`cmd`), Task Manager (`taskman`), Settings (`settings`), App Store (`store`) |
+| **Communication & Media** | Messenger (`messenger`), Call (`call`), Camera (`camera`) |
+| **Built-in Games** | Games Hub (`games`), 2048 (`game2048`), Minesweeper (`minesweeper`), Snake (`snake`), Tetris (`tetris`), Breakout (`breakout`), Flappy (`flappy`), Tic-Tac-Toe (`ttt`), Simon (`simon`), 15 Puzzle (`puzzle15`), Dodge (`dodge`), Catch (`catch`), Reversi (`reversi`), Reversi MP (`reversimp`) |
+
+### Pocket Edition (`phone/apps/`)
+
+Includes a dedicated mobile launcher (`phone/os.lua`) with **Files**, **Browser**, **Calendar**, **Clock**, **Contacts**, **Messages**, **Music**, **Gallery**, **Weather**, **Flashlight**, **Paint**, **Radio**, **Timer**, **Settings**, **App Store**, and 14 pocket games (`breakout`, `flappy`, `g2048`, `memory`, `mines`, `pong`, `snake`, `tetris`, `ttt`, `dice`, `simon`, `puzzle15`, `dodge`, `catch`).
+
+## App Store Catalog (`store.db`)
+
+The `store.db` catalog provides **53** additional packages (**26 Apps** and **27 Games**) inside `store_apps.zip`:
+
+### Apps (26)
+
+| App | ID | Description |
+| :--- | :--- | :--- |
+| **Alarm** | `alarm` | Alarm clock |
+| **Budget** | `budget` | Expense and budget tracker |
+| **Calendar** | `calendar` | Monthly calendar view |
+| **Calculator Pro** | `scicalc` | Scientific calculator |
+| **Converter** | `converter` | Unit and currency converter |
+| **Devices** | `devices` | Connected peripherals manager |
+| **Disk Usage** | `diskuse` | Storage usage analyzer |
+| **Events** | `events` | Upcoming events planner |
+| **Flashcards** | `flashcards` | Study flashcards app |
+| **Habits** | `habits` | Daily habit tracker |
+| **Journal** | `journal` | Daily personal journal |
+| **Media Center** | `mediacenter` | Fullscreen media hub |
+| **Media Player** | `media` | Audio and playlist player |
+| **Messages** | `messages` | Simple broadcast chat |
+| **Paint** | `paint` | Pixel drawing and sketching app |
+| **Passwords** | `passgen` | Random password generator |
+| **Photos** | `photos` | Image viewer |
+| **Piano** | `piano` | Playable note keyboard |
+| **Quiz** | `quiz` | Trivia quiz app |
+| **Redstone** | `redstone` | Redstone signal controller |
+| **Snipping Tool** | `snip` | Screen capture utility |
+| **Sticky Notes** | `sticky` | Quick desktop sticky notes |
+| **Stopwatch** | `stopwatch` | Precision stopwatch and laps |
+| **System Info** | `sysinfo` | Hardware and OS information |
+| **To Do** | `todo` | Simple task checklist |
+| **WordPad** | `wordpad` | Rich text document editor |
+
+### Games (27)
+
+| Game | ID | Description |
+| :--- | :--- | :--- |
+| **Blackjack** | `blackjack` | Classic 21 card game |
+| **Coin Miner** | `clicker` | Idle coin clicker game |
+| **Connect4** | `connect4` | Classic 4-in-a-row strategy |
+| **Dino Run** | `dino` | Endless runner game |
+| **FreeCell** | `freecell` | Classic FreeCell solitaire |
+| **Hangman** | `hangman` | Classic word guessing game |
+| **Invaders** | `spaceinv` | Retro space shooter |
+| **Life** | `life` | Conway's Game of Life |
+| **Lights Out** | `lightsout` | Logic grid puzzle |
+| **Mastermind** | `mastermind` | Code-breaking logic game |
+| **Maze** | `maze` | Procedural maze runner |
+| **Memory** | `memory` | Card matching memory game |
+| **Pong** | `pong` | Classic arcade paddle game |
+| **Racing** | `racing` | Top-down arcade racing |
+| **Rock Paper Scissors** | `rps` | Multiplayer RPS game |
+| **Slots** | `slots` | Arcade slot machine |
+| **Soccer** | `soccer` | 2D arcade soccer match |
+| **Sokoban** | `sokoban` | Box-pushing puzzle game |
+| **Solitaire** | `solitaire` | Klondike card solitaire |
+| **Spider** | `spider` | Spider card solitaire |
+| **Sudoku** | `sudoku` | 9x9 number logic puzzle |
+| **Tic-Tac-Toe MP** | `tttmp` | Multiplayer Tic-Tac-Toe |
+| **Tron** | `tron` | Lightcycle arena game |
+| **Typing Test** | `typing` | WPM typing speed test |
+| **Whack-a-Mole** | `whack` | Fast reaction arcade game |
+| **Wordle** | `wordle` | 5-letter word guessing game |
+| **Wordle Race** | `wordlemp` | Multiplayer Wordle race |
+
+## Releasing Updates
+
+1. Update `WEBOS_VERSION` at the top of `install.lua`.
+2. Publish a new **GitHub Release** with the version tag (e.g. `4.3.6`) and attach `install.lua` as a release asset.
+3. Update `store.db` and `store_apps/` if adding or bumping Store packages (`ver`).
 
 ---
 
-<a name="-العربية"></a>
+# NovaOS (النسخة العربية)
 
-<div dir="rtl" align="right">
+نظام **NovaOS** هو نظام تشغيل مستوحى من macOS لأجهزة الكمبيوتر والهواتف داخل **CC:Tweaked (ComputerCraft 1.12.2)**، يأتي مع معالج تثبيت رسومي، وإصدار مخصص لأجهزة **Pocket Computer**، بالإضافة إلى **متجر تطبيقات (App Store)** مدمج يضم 53 تطبيقاً ولعبة قابلة للتنزيل.
 
-# 🇪🇬 العربية
+## المميزات الرئيسية
 
-## ✨ المميزات
+- **واجهة سطح مكتب مستوحاة من macOS**: شريط Dock عائم للتطبيقات المثبتة، وقائمة تطبيقات (`Apps`)، وشريط علوي يحتوي على قائمة `Nova` ومركز التحكم السريع `Quick` وساعة حية (نظام 12/24 ساعة مع خيار الثواني)، وأزرار نوافذ (`x` إغلاق، `-` تصغير، `+` تكبير/استعادة).
+- **التخصيص والثيمات**: دعم الوضع الفاتح والداكن، ألوان تمييز متعددة، أنماط خلفيات (`bands`, `dots`, `lines`, `grid`)، أنماط أيقونات (`flat`, `tile`, عادي)، شريط للتحكم في السطوع، والوضع الليلي، وشاشة قفل.
+- **دعم تعدد اللغات**: ترجمة مدمجة (`lang.lua`) تشمل **English** و**Español** و**Français** و**Deutsch** و**Português** و**Italiano**.
+- **إصدار الهاتف (Pocket Computer)**: يقوم `startup.lua` تلقائياً باكتشاف أجهزة `pocket` وتشغيل `/phone/os.lua` مع واجهة هاتف مخصصة و29 تطبيقاً ولعبة.
+- **دعم الشاشات الخارجية (Monitor)**: إمكانية تحويل العرض بين شاشة الكمبيوتر والشاشة الخارجية المتصلة مباشرة من قائمة Nova أو مركز التحكم السريع.
+- **متجر تطبيقات وتحديثات تلقائية**: تصفح وتثبيت تطبيقات وألعاب إضافية مباشرة من المستودع عبر `store.db`، مع تحديث النظام من أحدث إصدار في **GitHub Releases** مع الحفاظ على تطبيقاتك وإعداداتك.
 
-- **سطح مكتب** بنوافذ قابلة للتحريك، وشريط مهام، وقائمة Start، وإعدادات سريعة، ووضع فاتح وداكن.
-- **تطبيقات جاهزة**: مستكشف الملفات، Notepad، WordPad، Paint، آلة حاسبة، مشغل وسائط، متصفح، تقويم، قائمة مهام، صور، مدير مهام، Terminal وغيرها.
-- **40 لعبة** (منها ألعاب جماعية) مثل Tetris وSnake و2048 وWordle وMinesweeper وSolitaire وPong.
-- **نظام موبايل** للكمبيوتر الجيب (Pocket Computer).
-- **متجر تطبيقات** بشكل Microsoft Store: تصفح التطبيقات والألعاب، بحث، تثبيت وتحديث وحذف بضغطة واحدة.
-- **تطبيقات المجتمع**: أي شخص يقدر يقدّم تطبيق، والمالك بيراجعه قبل ما يظهر في المتجر.
-- **تحديث أونلاين**: النظام بيفحص GitHub Releases ويحدّث نفسه من غير ما يمس إعداداتك أو تطبيقاتك.
+## طريقة التثبيت (CC:Tweaked)
 
-## 📦 المتطلبات
+تأكد من تفعيل `http` في إعدادات CC:Tweaked، ثم افتح جهاز **Computer** أو **Pocket Computer** (يُفضل Advanced / Color) واختر إحدى الطريقتين التاليتين:
 
-- ComputerCraft: Tweaked نسخة 1.12.2 أو أحدث، أو **CraftOS-PC**.
-- **تفعيل HTTP API** (مطلوب للتثبيت والمتجر والتحديث).
-- لازم المواقع دي تكون مسموحة: `pastebin.com` و`github.com` و`githubusercontent.com` و`api.github.com`، وكمان `ntfy.sh` (لإرسال التطبيقات فقط).
+### الطريقة الأولى: التثبيت عبر Pastebin (من WebOS 4.3.1 إلى NovaOS 4.3.6)
 
-## 🚀 التثبيت
+1. نفّذ الأمر التالي في CraftOS (يقرأ مباشرة من المستودع ويثبّت إصدار **WebOS 4.3.1**):
 
-على أي كمبيوتر اكتب:
-
-```
+```lua
 pastebin run ryds408d
 ```
 
-ده بينزّل ملف التثبيت الكامل من الـ repo ده ويفتح معالج التثبيت. اختار المكونات اللي عاوزها، واستنى لحد ما يخلّص، والكمبيوتر هيعمل ريستارت على WebOS.
+2. بعد اكتمال التثبيت، افتح **الإعدادات (Settings)** (أو **App Store → Updates**) واضغط على **Check for updates** ثم **Update now**. يقوم المحدّث بسحب أحدث إصدار من **الإصدارات (GitHub Releases)** تلقائياً والترقية إلى **NovaOS 4.3.6** مع الحفاظ على تطبيقاتك وإعداداتك.
 
-> ملف التثبيت كبير، فالسكريبت على Pastebin مجرد محمّل صغير. ملف التثبيت الحقيقي بييجي دايمًا من الـ repo.
+### الطريقة الثانية: التثبيت المباشر من GitHub (`install.lua`)
 
-## 🛍️ متجر التطبيقات
-
-افتح **App Store** من قائمة Start.
-
-| التاب | وظيفته |
-| --- | --- |
-| **Home** | التطبيق المميز وأحدث التطبيقات. |
-| **Apps / Games** | تصفح حسب النوع. |
-| **Library** | كل اللي نزّلته، مع أزرار Update و Open. |
-| **Updates** | فحص وتثبيت تحديثات WebOS. |
-| **Settings** | إعدادات الـ repo والتوكن والصندوق (للمالك). |
-
-- استخدم **مربع البحث** للبحث بالاسم أو الوصف أو المؤلف.
-- اضغط **Get** للتثبيت، و**Open** للتشغيل، و**Update** لما يكون فيه إصدار أحدث.
-- التطبيقات بتتنزّل من Pastebin، وقايمتها موجودة في `store.db` في الـ repo.
-
-> ⚠️ تطبيقات المتجر بتشتغل بصلاحيات كاملة على الكمبيوتر. نزّل بس اللي تثق فيه.
-
-## 📤 قدّم تطبيقك
-
-1. اكتب تطبيقك كبرنامج Lua عادي (شوف المثال تحت) واحفظه كملف `.lua`.
-2. في المتجر اضغط **Submit**، واختار الملف، واكتب الـ id والاسم والنوع (`app` أو `game`) والوصف واسم المؤلف.
-3. التطبيق بيترفع على Pastebin، والطلب بيوصل لمالك المتجر.
-4. بعد موافقة المالك، التطبيق يظهر للجميع في المتجر.
-
-لنشر نسخة جديدة من تطبيقك، قدّمه تاني بنفس الـ **id**. رقم الإصدار بيزيد، وبيظهر للمستخدمين زر **Update**.
-
-### كتابة تطبيق
-
-التطبيق مجرد برنامج Lua بيرسم باستخدام `term` ويقرا الأحداث:
+للتثبيت المباشر من أحدث إصدار في Releases في خطوة واحدة:
 
 ```lua
-local W, H = term.getSize()
-term.setBackgroundColor(colors.white)
-term.setTextColor(colors.black)
-term.clear()
-term.setCursorPos(2, 2)
-term.write("Hello from my app!")
-
-while true do
-  local e, a, b, c = os.pullEvent()
-  if e == "mouse_click" then
-    -- a = الزر، b = x، c = y
-  elseif e == "key" then
-    -- a = كود المفتاح
-  end
-end
+wget run https://github.com/<USER>/<REPO>/releases/latest/download/install.lua
 ```
 
-نصيحة: استخدم `term.getSize()` وتعامل مع حدث `term_resize`، لأن التطبيقات بتشتغل جوه نوافذ بتتغير أحجامها.
+أو تحميل المثبّت وتشغيله يدوياً:
 
-## 🔄 تحديث WebOS
+```lua
+wget https://github.com/<USER>/<REPO>/releases/latest/download/install.lua install.lua
+install
+```
 
-افتح **App Store ← Updates ← Check for updates**. لو فيه إصدار أحدث اضغط **Update now** وبعدها **Restart now**. إعداداتك وتطبيقات المتجر بتفضل زي ما هي.
+ثم اتبع خطوات معالج **NovaOS Setup**:
+1. اختر اللغة وراجع شاشة الترحيب.
+2. وافق على شروط الترخيص بالضغط على `F8`.
+3. حدد المكونات المطلوب تثبيتها وأكّد القرص المستهدف (يتم حفظ نسخة احتياطية من أي `startup.lua` موجود باسم `startup.lua.bak`).
+4. انتظر انتهاء التثبيت وإعادة تشغيل الجهاز للدخول إلى NovaOS.
 
-</div>
+## هيكل المستودع على GitHub
 
----
+```text
+webos/
+├── install.lua        # المثبّت الرسومي وحزمة النظام الكاملة (v4.3.6، 63 ملفاً مدمجاً)
+├── store.db           # قاعدة بيانات متجر التطبيقات (53 تطبيقاً ولعبة)
+├── store_apps.zip     # أرشيف يضم جميع ملفات تطبيقات المتجر الـ 53
+├── store_apps/        # مجلد ملفات .lua بعد فك الضغط (مطلوب للتحميل المباشر داخل اللعبة)
+└── version.txt        # ملف اختياري برقم الإصدار (4.3.6)
+```
 
-<div align="center">
+> **ملاحظة لإعداد المستودع:** فك ضغط `store_apps.zip` داخل مجلد `store_apps/` في المسار الرئيسي لفرع `main` ليتمكن المتجر من تنزيل `store_apps/<id>.lua` مباشرة، وارفع ملف `install.lua` ضمن أصول **GitHub Release** حتى يعمل التحديث التلقائي من أحدث إصدار.
 
-💙 [Thank you / شكرًا لكم](THANKS.md)
+## التطبيقات المدمجة
 
-Made with ❤️ by [Moaz1kingXG](https://github.com/Moaz1kingXG)
+### سطح المكتب (`apps/`)
 
-</div>
+| الفئة | التطبيقات المدمجة |
+| :--- | :--- |
+| **الأساسية والإنتاجية** | مستكشف الملفات (`explorer`)، متصفح Edge (`browser`)، المفكرة (`notepad`)، الآلة الحاسبة (`calc`)، الساعة (`clock`)، الطرفية (`cmd`)، مدير المهام (`taskman`)، الإعدادات (`settings`)، متجر التطبيقات (`store`) |
+| **التواصل والوسائط** | المراسلة (`messenger`)، المكالمات (`call`)، الكاميرا (`camera`) |
+| **الألعاب المدمجة** | مركز الألعاب (`games`)، `game2048`، `minesweeper`، `snake`، `tetris`، `breakout`، `flappy`، `ttt`، `simon`، `puzzle15`، `dodge`، `catch`، `reversi`، `reversimp` |
+
+### نسخة الهاتف (`phone/apps/`)
+
+تعمل عبر واجهة `/phone/os.lua` وتضم: الملفات (`files`)، المتصفح (`browser`)، التقويم (`calendar`)، الساعة (`clock`)، جهات الاتصال (`contacts`)، الرسائل (`messages`)، الموسيقى (`music`)، المعرض (`gallery`)، الطقس (`weather`)، الكشاف (`flashlight`)، الرسام (`paint`)، الراديو (`radio`)، المؤقت (`timer`)، الإعدادات (`settings`)، المتجر (`store`)، بالإضافة إلى 14 لعبة هاتف.
+
+## دليل متجر التطبيقات (`store.db`)
+
+يحتوي المتجر على **53** حزمة إضافية داخل `store_apps.zip` موزعة على **26 تطبيقاً** و**27 لعبة**:
+
+- **التطبيقات (26)**: `alarm`, `budget`, `calendar`, `scicalc`, `converter`, `devices`, `diskuse`, `events`, `flashcards`, `habits`, `journal`, `mediacenter`, `media`, `messages`, `paint`, `passgen`, `photos`, `piano`, `quiz`, `redstone`, `snip`, `sticky`, `stopwatch`, `sysinfo`, `todo`, `wordpad`.
+- **الألعاب (27)**: `blackjack`, `clicker`, `connect4`, `dino`, `freecell`, `hangman`, `spaceinv`, `life`, `lightsout`, `mastermind`, `maze`, `memory`, `pong`, `racing`, `rps`, `slots`, `soccer`, `sokoban`, `solitaire`, `spider`, `sudoku`, `tttmp`, `tron`, `typing`, `whack`, `wordle`, `wordlemp`.
+
+## نشر التحديثات الجديدة
+
+1. حدّث قيمة `WEBOS_VERSION` في أعلى ملف `install.lua`.
+2. أنشئ إصداراً جديداً في **GitHub Releases** برقم الإصدار (مثل `4.3.6`) وأرفق معه ملف `install.lua`.
+3. حدّث `store.db` ومجلد `store_apps/` عند إضافة تطبيقات جديدة أو ترقية رقم إصدارها (`ver`).
